@@ -81,20 +81,23 @@ const touched = reactive({
 const errors = computed(() => {
   const errs = {};
 
-  // Validación SKU
+  // Validación SKU (alineada con validator.js del backend: 3-50 caracteres, alfanumérico, - y _)
   const cleanSku = String(formData.sku || '').trim();
+  const skuRegex = /^[A-Za-z0-9-_]+$/;
   if (!cleanSku) {
     errs.sku = 'El código SKU es obligatorio.';
-  } else if (cleanSku.length < 2) {
-    errs.sku = 'El SKU debe tener al menos 2 caracteres.';
+  } else if (cleanSku.length < 3 || cleanSku.length > 50) {
+    errs.sku = 'El SKU debe tener entre 3 y 50 caracteres.';
+  } else if (!skuRegex.test(cleanSku)) {
+    errs.sku = 'El SKU solo puede contener letras, números, guiones y guiones bajos.';
   }
 
-  // Validación Nombre
+  // Validación Nombre (alineada con validator.js del backend: 2-100 caracteres)
   const cleanNombre = String(formData.nombre || '').trim();
   if (!cleanNombre) {
     errs.nombre = 'El nombre del producto es obligatorio.';
-  } else if (cleanNombre.length < 2) {
-    errs.nombre = 'El nombre debe contener al menos 2 caracteres.';
+  } else if (cleanNombre.length < 2 || cleanNombre.length > 100) {
+    errs.nombre = 'El nombre debe contener entre 2 y 100 caracteres.';
   }
 
   // Validación Stock

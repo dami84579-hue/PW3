@@ -1,139 +1,136 @@
-# 📦 Aplicación SPA / PWA con Vue 3 y Consumo de API REST en Tiempo Real
+# 📦 Solución Full-Stack en Producción: SPA/PWA (Vue 3) + API REST (Express) + Base de Datos
 
-> **Unidad 3: Programación Web**  
-> **Tema:** Construcción de una Single Page Application (SPA) y Progressive Web App (PWA) con Vue 3, consumo centralizado de API REST, manejo de estados de interfaz, prevención de condiciones de carrera y soporte offline seguro.
-
----
-
-## 📋 Resumen Ejecutivo
-
-Esta aplicación web implementa un sistema moderno de **Gestión de Inventario en Tiempo Real** desarrollado con **Vue 3 (Composition API con `<script setup>`)** y empaquetado con **Vite**, consumiendo la API REST con base de datos **SQLite3** desarrollada en la unidad anterior.
-
-La aplicación cumple rigurosamente con los 6 requerimientos clave de la actividad académica:
-1. **SPA con Vue 3:** Enrutamiento del lado del cliente con `vue-router` e historial HTML5.
-2. **Arquitectura desacoplada de componentes:** Separación estricta entre vistas inteligentes (*Smart Views*) y componentes de presentación (*Dumb Components*), con comunicación mediante `props` y `events`.
-3. **Manejo de los 4 estados de UI:** Carga (`loading`), Error (`error`), Vacío (`empty`) y Éxito (`success`) centralizados en `StatusFeedback.vue` y listas con claves inmutables estables (`:key="item.id"`).
-4. **Servicio HTTP centralizado y seguro:** Cliente `apiClient.js` con validación estricta de `response.ok`, mapeo uniforme de excepciones (`400`, `404`, `409 Conflict`) y prevención de condiciones de carrera mediante `AbortController`.
-5. **PWA e Instalación:** Archivo `manifest.webmanifest` con iconos normativos (192x192 y 512x512 maskable) y botón interactivo de instalación en el navegador.
-6. **Soporte Offline Limitado y Seguro:** Service Worker (`sw.js`) con estrategia **Cache-First** para el App Shell, estrategia **Network-First** con fallback a caché para consultas del inventario, y bloqueo seguro de mutaciones (`POST`/`PUT`/`DELETE`) durante desconexión de red.
+> **Actividad de Despliegue en Producción y Observabilidad**  
+> Construcción de producción, variables de entorno sin secretos, aprovisionamiento de base de datos con mínimo privilegio, respaldos con verificación SHA-256, pipeline CI/CD con estrategia de reversión (Rollback), HTTPS, Health Check, Logs estructurados y Pruebas de Rendimiento.
 
 ---
 
-## 🏛️ Estructura del Repositorio
+## 🌐 1. URLs Funcionales y Endpoints de Producción
+
+> **Nota para la entrega:** Al publicar tu repositorio en **Vercel** (Frontend) y **Render** (Backend), reemplaza los dominios de ejemplo en la tabla siguiente con las URLs generadas por tus cuentas:
+
+| Componente | Plataforma | URL Funcional / Endpoint | Propósito |
+| :--- | :--- | :--- | :--- |
+| **Frontend SPA / PWA** | Vercel / Netlify | `https://inventario-pwa-vue3.vercel.app` *(Local: `http://localhost:5173`)* | Catálogo, CRUD, Auditoría y Modo Offline |
+| **Backend API REST** | Render / Railway | `https://inventario-api-backend.onrender.com/api/items` *(Local: `http://localhost:3000/api/items`)* | Endpoints CRUD, Búsqueda Indexada y Exportación |
+| **Health Check** | Render / Railway | `https://inventario-api-backend.onrender.com/health` *(Local: `http://localhost:3000/health`)* | Estado de API, latencia SQL y conexión enmascarada |
+| **Métricas de Rendimiento** | Render / Railway | `https://inventario-api-backend.onrender.com/api/metrics` *(Local: `http://localhost:3000/api/metrics`)* | Latencia P50/P95/P99, Throughput (RPS) y Memoria |
+
+---
+
+## 🏛️ 2. Estructura del Proyecto
 
 ```text
-UNIDAD 3 WEb/
-├── backend_pw2/               # Servidor API REST (Unidad 2)
+PW3/
+├── .github/workflows/
+│   └── ci-cd.yml                      # Pipeline CI/CD: Auditoría de secretos, Tests, Benchmark, Build y Rollback
+├── backend/
+│   ├── scripts/
+│   │   ├── backup_db.js               # Respaldo automatizado (.sql + .json) con checksum SHA-256 y rotación
+│   │   └── restore_db.js              # Estrategia de reversión (Rollback) transaccional de Base de Datos
+│   ├── sql/
+│   │   └── provision_least_privilege.sql # Aprovisionamiento SQL con usuario de mínimo privilegio y SSL
 │   ├── src/
-│   │   ├── app.js             # Configuración de Express, CORS y sesiones
-│   │   ├── server.js          # Servidor HTTP y Socket.io (puerto 3000)
-│   │   ├── config/database.js # Conexión SQLite3 parametrizada
-│   │   ├── routes/items.routes.js # Endpoints CRUD, auditoría y exportación
-│   │   └── utils/validator.js # Validaciones e inmutabilidad
-│   ├── inventario.db          # Base de datos local SQLite3 con datos de prueba
-│   └── package.json           # Dependencias del backend
-├── frontend/                  # Aplicación SPA / PWA (Unidad 3)
+│   │   ├── config/
+│   │   │   ├── env.js                 # Carga de variables de entorno y enmascaramiento de secretos
+│   │   │   ├── database.js            # Conexión SQLite WAL / PostgreSQL, índices B-Tree y ping de salud
+│   │   │   └── seed.js                # Datos semilla reproducibles
+│   │   ├── middlewares/
+│   │   │   ├── logger.js              # Logs estructurados JSON, X-Request-Id, X-Response-Time y métricas P95
+│   │   │   └── errorHandler.js        # Contrato uniforme de errores HTTP (400, 404, 409, 500)
+│   │   ├── routes/items.routes.js     # CRUD parametrizado, caché condicional ETag (304) y exportación
+│   │   ├── app.js                     # Express con HTTPS/HSTS, CORS por lista blanca, /health y /api/metrics
+│   │   └── server.js                  # Servidor HTTP con puerto dinámico (PORT) y Socket.io
+│   ├── test/
+│   │   ├── test_endpoints.js          # Suite de pruebas unitarias y de integración E2E
+│   │   └── benchmark_performance.js   # Suite de 2 pruebas de rendimiento (Concurrencia P95/ETag + Estrés SQL)
+│   └── .env.example                   # Evidencia de configuración de backend sin secretos expuestos
+├── frontend/
 │   ├── public/
-│   │   ├── favicon.ico
-│   │   ├── icon-192x192.png   # Iconos normativos para PWA
-│   │   ├── icon-512x512.png
-│   │   ├── manifest.webmanifest # Manifiesto de instalación PWA
-│   │   └── sw.js              # Service Worker (Cache-First y Network-First)
+│   │   ├── manifest.webmanifest       # Manifiesto de instalación PWA
+│   │   └── sw.js                      # Service Worker (Cache-First App Shell / Network-First API)
 │   ├── src/
-│   │   ├── components/        # Componentes de presentación (Props & Events)
-│   │   │   ├── ConfirmModal.vue   # Modal accesible de confirmación
-│   │   │   ├── ItemCard.vue       # Tarjeta de producto con claves estables
-│   │   │   ├── ItemForm.vue       # Formulario reactivo con validación
-│   │   │   ├── Navbar.vue         # Barra de navegación e instalador PWA
-│   │   │   ├── OfflineAlert.vue   # Banner reactivo de modo offline
-│   │   │   └── StatusFeedback.vue # Gobernador de los 4 estados de UI
-│   │   ├── views/             # Vistas de navegación SPA (Smart Views)
-│   │   │   ├── AuditView.vue      # Auditoría de sesión y exportación CSV/JSON
-│   │   │   ├── InventoryView.vue  # Catálogo con buscador, filtros y WebSocket
-│   │   │   ├── ItemCreateView.vue # Registro de nuevos productos
-│   │   │   ├── ItemDetailView.vue # Ficha detallada con valoración
-│   │   │   ├── ItemEditView.vue   # Edición de existencias
-│   │   │   └── NotFoundView.vue   # Manejador 404
-│   │   ├── services/
-│   │   │   ├── apiClient.js   # Fetch centralizado + AbortController + response.ok
-│   │   │   └── itemsService.js # Métodos CRUD tipados y cliente Socket.io
-│   │   ├── router/index.js    # Enrutador vue-router con lazy-loading
-│   │   ├── App.vue            # Componente raíz y App Shell
-│   │   └── main.js            # Inicialización y registro de Service Worker
-│   ├── vite.config.js         # Configuración Vite con proxy a backend
-│   └── package.json           # Dependencias del frontend
-├── INFORME_TECNICO.md         # Informe técnico formal de 2 páginas con diagramas
-└── package.json               # Scripts maestros del proyecto
+│   │   ├── components/                # Dumb Components (ConfirmModal, ItemCard, ItemForm, Navbar, StatusFeedback)
+│   │   ├── views/                     # Smart Views (InventoryView, AuditView con panel Health/Metrics, etc.)
+│   │   └── services/                  # apiClient.js (VITE_API_URL + AbortController) e itemsService.js
+│   ├── vercel.json                    # Configuración de producción y cabeceras HTTPS para Vercel
+│   ├── netlify.toml                   # Configuración de producción y cabeceras HTTPS para Netlify
+│   └── .env.example                   # Evidencia de configuración de frontend sin secretos expuestos
+├── render.yaml                        # Blueprint Infrastructure-as-Code para despliegue en Render
+├── .gitignore                         # Reglas estrictas para excluir archivos .env y respaldos locales
+├── INFORME_TECNICO.md                 # Informe técnico de 2 páginas (Arquitectura, Pruebas y Plan de Mejora)
+└── package.json                       # Scripts maestros de automatización
 ```
 
 ---
 
-## 🚀 Guía de Instalación y Ejecución Rápida
+## 🔐 3. Evidencia de Configuración sin Secretos
 
-### Requisitos Previos
-* **Node.js** (v18 o superior).
-* **NPM** (incluido con Node.js).
+1. **Separación de Código y Configuración:** Ninguna clave secreta ni contraseña se almacena en el código fuente. El módulo [`backend/src/config/env.js`](./backend/src/config/env.js) lee `PORT`, `DATABASE_URL`, `SESSION_SECRET`, `CORS_ORIGINS` y `ENFORCE_HTTPS` desde el entorno.
+2. **Enmascaramiento Automático (`maskConnectionString`):** El endpoint `GET /health` y los logs enmascaran cualquier credencial en la cadena de conexión (`postgresql://inventario_app_user:****@host/db`).
+3. **Plantillas Versionadas:** Se incluyen [`backend/.env.example`](./backend/.env.example) y [`frontend/.env.example`](./frontend/.env.example) como referencia, mientras que [`.gitignore`](./.gitignore) bloquea la subida de `.env` y el primer job de GitHub Actions (`security-audit`) aborta el pipeline si detecta un `.env` en Git.
 
 ---
 
-### Paso 1: Iniciar el Servidor Backend (API REST)
+## 🗄️ 4. Aprovisionamiento de Base de Datos, Respaldo y Reversión (Rollback)
 
-Abra una terminal en la raíz del proyecto y ejecute:
+* **Mínimo Privilegio y Reglas de Acceso:** El script [`backend/sql/provision_least_privilege.sql`](./backend/sql/provision_least_privilege.sql) aprovisiona el rol `inventario_app_user` con permisos estrictamente limitados a `SELECT, INSERT, UPDATE, DELETE` sobre la tabla `items` (sin permisos `DROP`, `ALTER` ni `SUPERUSER`), timeout de consulta de `5s` y conexión cifrada obligatoria (`sslmode=require`).
+* **Generar Respaldo Verificado (SHA-256):**
+  ```bash
+  npm run db:backup
+  ```
+  Genera un volcado `.sql` y `.json` en `backend/backups/` firmado con hash SHA-256 y conserva automáticamente las últimas 10 instantáneas.
+* **Ejecutar Reversión / Restauración Atómica (Rollback de BD):**
+  ```bash
+  npm run db:restore
+  ```
+  Verifica el hash SHA-256 del último respaldo válido y restaura los datos dentro de una transacción atómica (`BEGIN TRANSACTION ... COMMIT`).
+
+---
+
+## 🧪 5. Flujo Reproducible de Pruebas, Benchmark de Rendimiento y Build
+
+Desde la raíz del proyecto puedes ejecutar todo el flujo automatizado con los siguientes comandos:
 
 ```bash
-cd backend_pw2
-npm install
-npm start
+# 1. Ejecutar suite de pruebas funcionales y contrato de API (200, 201, 400, 404, 409)
+npm run test:backend
+
+# 2. Ejecutar suite de 2 pruebas de rendimiento (Concurrencia 100 req P95/ETag + Estrés CRUD Indexado)
+npm run benchmark
+
+# 3. Compilar versión optimizada de producción del Frontend (frontend/dist)
+npm run build:frontend
+
+# 4. Verificación integral de CI (Benchmark + Build de Producción en un solo paso)
+npm run ci:verify
 ```
 
-El servidor backend iniciará en:
-👉 **`http://localhost:3000`**  
-*(La base de datos SQLite3 `inventario.db` incluye 5 productos iniciales listos para evaluar).*
-
 ---
 
-### Paso 2: Iniciar la Aplicación Frontend (SPA / PWA)
+## ☁️ 6. Guía Paso a Paso para Publicar en Internet (Render + Vercel)
 
-En una **segunda terminal**, navegue a la carpeta del frontend y ejecute:
+### Paso A: Desplegar Backend + Base de Datos en Render
+1. Sube este repositorio a tu cuenta de **GitHub**.
+2. En [Render.com](https://render.com/), haz clic en **New +** $\rightarrow$ **Blueprint** (o **Web Service**) y selecciona tu repositorio.
+3. Si usas **Web Service** manual:
+   * **Root Directory:** `backend`
+   * **Build Command:** `npm install && npm run seed`
+   * **Start Command:** `npm start`
+   * **Health Check Path:** `/health`
+4. En **Environment Variables**, configura:
+   * `NODE_ENV` = `production`
+   * `SESSION_SECRET` = *(Clic en Generate o cadena aleatoria de 64 caracteres)*
+   * `CORS_ORIGINS` = *(URL de tu frontend en Vercel, ej. `https://tu-proyecto.vercel.app`)*
+   * `ENFORCE_HTTPS` = `true`
+   * `DATABASE_URL` = `sqlite://./inventario.db` *(o la cadena de conexión de tu instancia PostgreSQL con el usuario `inventario_app_user`)*
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-La aplicación SPA/PWA estará disponible en:
-👉 **`http://localhost:5173`**
-
----
-
-## 🧪 Demostración de Criterios Técnicos Evaluados
-
-### 1. Navegación SPA y Formularios
-* Navegue entre el **Catálogo**, **Nuevo Producto** y **Auditoría & Exportación** sin recargar la página.
-* En el formulario de registro (`/items/nuevo`), intente ingresar un stock negativo o precio cero; la validación reactiva bloqueará el envío y señalará el campo.
-* Si intenta registrar un producto con un SKU existente (ej. `LAPTOP-01`), la API responderá con `409 Conflict` y la SPA mostrará el error estructurado sin colapsar.
-
-### 2. Prevención de Condiciones de Carrera (Race Conditions)
-* En el buscador de la vista principal, escriba rápidamente cualquier texto (ej. `Monitor`). 
-* En la pestaña *Red (Network)* de las herramientas de desarrollador observará que las peticiones intermedias son canceladas automáticamente (`(canceled)` mediante `AbortController`), garantizando que la UI solo dibuje el resultado final solicitado.
-
-### 3. Prueba de la Experiencia Offline (PWA & Service Worker)
-1. Abra la aplicación en Google Chrome o Edge en `http://localhost:5173`.
-2. Abra las Herramientas de Desarrollador (`F12`) $\rightarrow$ pestaña **Network** (Red) y marque la casilla **Offline** (Sin conexión).
-3. **Resultado esperado:**
-   * Aparece inmediatamente el banner superior dorado: **`MODO OFFLINE ACTIVO`**.
-   * El catálogo sigue cargando y mostrando los productos gracias a los datos cacheados por el Service Worker (`API_CACHE_NAME`).
-   * Los botones de edición y eliminación se deshabilitan preventivamente para proteger la consistencia de la base de datos relacional SQLite3.
-4. Desmarque la casilla **Offline**: el sistema restablece la conectividad en vivo.
-
-### 4. Instalación de la PWA
-* En la esquina superior derecha de la barra de navegación o en la barra de direcciones del navegador aparecerá el botón **Instalar App**, permitiendo anclar la aplicación al escritorio o pantalla de inicio en modo *Standalone*.
-
----
-
-## 📄 Entregables Incluidos
-
-1. **Código Fuente Completo:** Estructurado, modular y comentado con JSDoc.
-2. **Informe Técnico:** Disponible en [`INFORME_TECNICO.md`](./INFORME_TECNICO.md) con los diagramas arquitectónicos en Mermaid, estrategia de API y diseño de caché offline.
-
+### Paso B: Desplegar Frontend SPA/PWA en Vercel
+1. En [Vercel.com](https://vercel.com/), haz clic en **Add New...** $\rightarrow$ **Project** e importa el mismo repositorio de GitHub.
+2. Configura:
+   * **Framework Preset:** `Vite`
+   * **Root Directory:** `frontend`
+3. En **Environment Variables**, agrega:
+   * `VITE_API_URL` = `https://tu-backend-en-render.onrender.com/api`
+   * `VITE_WS_URL` = `https://tu-backend-en-render.onrender.com`
+4. Haz clic en **Deploy**. Una vez publicado, entra a la pestaña **Auditoría & Exportación** de la aplicación web para visualizar en vivo las tarjetas de **Health Check (`/api/health`)** y **Métricas de Rendimiento (`/api/metrics`)**.

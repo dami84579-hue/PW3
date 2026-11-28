@@ -38,7 +38,9 @@ const fetchItemDetails = async () => {
     console.error('[ItemEditView] Error al cargar producto:', err);
     fetchError.value = err;
   } finally {
-    loading.value = false;
+    if (!signal.aborted) {
+      loading.value = false;
+    }
   }
 };
 

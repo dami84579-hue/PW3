@@ -43,7 +43,9 @@ const fetchDetails = async () => {
     console.error('[ItemDetailView] Error:', err);
     error.value = err;
   } finally {
-    loading.value = false;
+    if (!signal.aborted) {
+      loading.value = false;
+    }
   }
 };
 

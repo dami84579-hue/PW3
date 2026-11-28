@@ -93,7 +93,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           console.log('[Service Worker] Red no disponible. Recuperando datos de la API desde caché:', request.url);
-          const cachedResponse = await caches.match(request);
+          const cachedResponse = (await caches.match(request)) || (await caches.match('/api/items'));
           if (cachedResponse) {
             return cachedResponse;
           }

@@ -7,8 +7,9 @@
  * - Protección ante mutaciones offline (POST, PUT, DELETE) devolviendo respuestas informativas.
  */
 
-const CACHE_NAME = 'inventario-pwa-v1';
-const API_CACHE_NAME = 'inventario-api-v1';
+// Incrementar la versión cuando cambie la estrategia de caché para descartar la caché anterior.
+const CACHE_NAME = 'inventario-pwa-v2';
+const API_CACHE_NAME = 'inventario-api-v2';
 
 // Recursos esenciales del App Shell a pre-cachear durante la instalación
 const APP_SHELL = [
@@ -93,7 +94,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           console.log('[Service Worker] Red no disponible. Recuperando datos de la API desde caché:', request.url);
-          const cachedResponse = await caches.match(request);
+          const cachedResponse = (await caches.match(request)) || (await caches.match('/api/items'));
           if (cachedResponse) {
             return cachedResponse;
           }
@@ -115,7 +116,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Recursos Estáticos y Navegación SPA: Estrategia CACHE-FIRST con Fallback a Red
+  // 2. Navegación SPA (HTML): Estrategia NETWORK-FIRST.
+  // El index.html referencia assets con hash que cambian en cada build; servirlo desde caché
+  // tras un nuevo despliegue apuntaría a archivos inexistentes y la app quedaría en blanco.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          }
+          return networkResponse;
+        })
+        .catch(async () => (await caches.match('/index.html')) || (await caches.match('/')))
+    );
+    return;
+  }
+
+  // 3. Recursos Estáticos (JS/CSS con hash, imágenes, fuentes): Estrategia CACHE-FIRST con Fallback a Red
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {

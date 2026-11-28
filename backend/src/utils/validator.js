@@ -91,7 +91,7 @@ const validateStock = (stock) => {
   if (stock === undefined || stock === null || stock === '') {
     return 'El campo "stock" es obligatorio.';
   }
-  if (typeof stock !== 'number' || Number.isNaN(stock) || !Number.isInteger(stock)) {
+  if (typeof stock !== 'number' || !Number.isSafeInteger(stock)) {
     return 'El campo "stock" debe ser un número entero.';
   }
   if (stock < 0) {
@@ -109,7 +109,8 @@ const validatePrecio = (precio) => {
   if (precio === undefined || precio === null || precio === '') {
     return 'El campo "precio" es obligatorio.';
   }
-  if (typeof precio !== 'number' || Number.isNaN(precio)) {
+  // Number.isFinite descarta NaN e Infinity (p. ej. "1e400" convertido desde texto)
+  if (typeof precio !== 'number' || !Number.isFinite(precio)) {
     return 'El campo "precio" debe ser un valor numérico.';
   }
   if (precio <= 0) {
@@ -124,8 +125,10 @@ const validatePrecio = (precio) => {
  * @returns {Readonly<{ isValid: boolean, error: string|null, value: number|null }>}
  */
 const validateId = (id) => {
+  // Solo dígitos decimales: rechaza formas que Number() aceptaría como "0x10", "1e3" o " 5 "
+  const isDecimalString = typeof id === 'string' ? /^\d+$/.test(id) : Number.isInteger(id);
   const numericId = Number(id);
-  if (!id || Number.isNaN(numericId) || !Number.isInteger(numericId) || numericId <= 0) {
+  if (!isDecimalString || !Number.isSafeInteger(numericId) || numericId <= 0) {
     return Object.freeze({
       isValid: false,
       error: 'El identificador proporcionado debe ser un número entero positivo.',

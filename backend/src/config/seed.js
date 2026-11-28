@@ -3,9 +3,11 @@ const { queryAll, queryRun } = require('./database');
 async function seed() {
   try {
     const res = await queryAll('SELECT count(*) as count FROM items');
-    console.log('[Seed] Cantidad actual de items:', res[0]?.count || 0);
-    
-    if (!res[0] || res[0].count === 0) {
+    // PostgreSQL devuelve COUNT(*) como texto ("0"), SQLite como número: normalizar antes de comparar.
+    const currentCount = Number(res[0]?.count ?? 0);
+    console.log('[Seed] Cantidad actual de items:', currentCount);
+
+    if (currentCount === 0) {
       console.log('[Seed] Insertando datos iniciales de prueba...');
       const samples = [
         ['LAPTOP-01', 'Laptop Dell XPS 15 OLED', 8, 1499.99],

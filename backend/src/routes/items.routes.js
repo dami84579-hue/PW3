@@ -5,6 +5,7 @@
  */
 
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const { queryAll, queryGet, queryRun } = require('../config/database');
 const { validateItem, validateId } = require('../utils/validator');
@@ -16,11 +17,15 @@ const { AppError } = require('../middlewares/errorHandler');
  * @param {string} accion 
  * @param {Object} detalles 
  */
+// Máximo de acciones conservadas por sesión (las más antiguas se descartan) para acotar la memoria.
+const MAX_SESSION_LOGS = 100;
+
 const recordSessionAction = (req, accion, detalles = {}) => {
   if (!req.session) return;
   const currentLogs = Array.isArray(req.session.logs) ? req.session.logs : [];
+  const lastId = currentLogs.length ? currentLogs[currentLogs.length - 1].id : 0;
   const logEntry = Object.freeze({
-    id: currentLogs.length + 1,
+    id: lastId + 1,
     accion,
     action: accion,
     detalles: Object.freeze({ ...detalles }),
@@ -28,7 +33,7 @@ const recordSessionAction = (req, accion, detalles = {}) => {
     timestamp: new Date().toISOString()
   });
   // Creación inmutable del nuevo arreglo de logs
-  req.session.logs = Object.freeze([...currentLogs, logEntry]);
+  req.session.logs = Object.freeze([...currentLogs, logEntry].slice(-MAX_SESSION_LOGS));
 };
 
 /**
@@ -47,6 +52,18 @@ const emitInventoryChange = (req, accion, item) => {
       timestamp: new Date().toISOString()
     }));
   }
+};
+
+/**
+ * Celda de texto CSV segura: escapa comillas y neutraliza la inyección de fórmulas
+ * (Excel/Sheets ejecutan celdas que empiezan con = + - @ tabulador o retorno de carro).
+ * @param {string} value
+ * @returns {string}
+ */
+const csvTextCell = (value) => {
+  const text = String(value ?? '');
+  const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${neutralized.replace(/"/g, '""')}"`;
 };
 
 // ==========================================
@@ -85,7 +102,7 @@ router.get('/export', async (req, res, next) => {
     if (format === 'csv') {
       const headers = 'id,sku,nombre,stock,precio\n';
       const rows = items
-        .map(item => `${item.id},"${item.sku.replace(/"/g, '""')}","${item.nombre.replace(/"/g, '""')}",${item.stock},${item.precio}`)
+        .map(item => `${item.id},${csvTextCell(item.sku)},${csvTextCell(item.nombre)},${item.stock},${item.precio}`)
         .join('\n');
       const csvContent = headers + rows;
 
@@ -110,22 +127,45 @@ router.get('/export', async (req, res, next) => {
 
 /**
  * GET /api/items
- * Obtiene la lista completa de productos del inventario.
+ * Obtiene la lista de productos del inventario con soporte de filtrado opcional (?q=)
+ * y validación de caché mediante ETag (304 Not Modified) para optimizar rendimiento.
  */
 router.get('/', async (req, res, next) => {
   try {
-    const items = await queryAll('SELECT id, sku, nombre, stock, precio FROM items ORDER BY id ASC');
-    
-    recordSessionAction(req, 'LISTAR_PRODUCTOS', { total: items.length });
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+    let items;
 
-    res.status(200).json(Object.freeze({
+    if (q) {
+      const pattern = `%${q}%`;
+      items = await queryAll(
+        'SELECT id, sku, nombre, stock, precio FROM items WHERE LOWER(sku) LIKE ? OR LOWER(nombre) LIKE ? ORDER BY id ASC',
+        [pattern, pattern]
+      );
+    } else {
+      items = await queryAll('SELECT id, sku, nombre, stock, precio FROM items ORDER BY id ASC');
+    }
+
+    recordSessionAction(req, 'LISTAR_PRODUCTOS', { total: items.length, filtro: q || null });
+
+    const responseBody = Object.freeze({
       estado: 'éxito',
       status: 'success',
       total: items.length,
       count: items.length,
       datos: items,
       data: items
-    }));
+    });
+
+    // Hallazgo de rendimiento corregido: ETag para evitar transferencia redundante de payload
+    const etag = `"inv-${crypto.createHash('sha1').update(JSON.stringify(items)).digest('hex').slice(0, 16)}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, must-revalidate');
+
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+
+    res.status(200).json(responseBody);
   } catch (error) {
     next(error);
   }

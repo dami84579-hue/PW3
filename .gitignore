@@ -1,0 +1,25 @@
+# Dependencias
+node_modules/
+
+# Archivos de variables de entorno con secretos (NUNCA versionar en Git)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+backend/.env
+frontend/.env
+
+# Artefactos de compilación de producción
+frontend/dist/
+dist/
+
+# Respaldos locales de base de datos y archivos temporales de sesión
+backend/backups/*.sql
+backend/backups/*.json
+backend/inventario.db-shm
+backend/inventario.db-wal
+cookies.txt
+*.log
+.DS_Store
+Thumbs.db

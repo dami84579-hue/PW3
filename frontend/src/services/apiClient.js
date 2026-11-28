@@ -25,7 +25,9 @@ export function isAbortError(error) {
   return error?.name === 'AbortError' || error?.code === 20;
 }
 
-const BASE_URL = '/api';
+// URL de la API configurable por variable de entorno en producción (Vercel/Netlify -> Render/Railway)
+const rawBaseUrl = import.meta.env?.VITE_API_URL || '/api';
+export const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 /**
  * Cliente HTTP base promisificado con validación de response.ok y cancelación.
@@ -43,6 +45,7 @@ export async function request(endpoint, options = {}) {
   };
 
   const config = {
+    credentials: 'include',
     ...options,
     headers
   };
@@ -50,9 +53,15 @@ export async function request(endpoint, options = {}) {
   try {
     const response = await fetch(url, config);
 
-    // Si el contenido es un archivo descargable (CSV, blob, etc.)
+    // Si el contenido es un archivo descargable (CSV, JSON adjunto, blob, etc.)
     const contentType = response.headers.get('content-type') || '';
-    if (contentType.includes('text/csv') || contentType.includes('application/octet-stream')) {
+    const contentDisposition = response.headers.get('content-disposition') || '';
+    if (
+      options.responseType === 'blob' ||
+      contentDisposition.includes('attachment') ||
+      contentType.includes('text/csv') ||
+      contentType.includes('application/octet-stream')
+    ) {
       if (!response.ok) {
         throw new ApiError(`Error en descarga de archivo (${response.status})`, response.status);
       }

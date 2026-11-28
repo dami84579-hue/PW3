@@ -6,7 +6,7 @@
  * prevención de condiciones de carrera con AbortController, y WebSocket en vivo.
  */
 
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { itemsService, connectInventorySocket } from '@/services/itemsService';
 import { createRaceController, isAbortError } from '@/services/apiClient';
@@ -51,14 +51,15 @@ const showToast = (msg, type = 'success') => {
  * Carga la lista de productos previniendo condiciones de carrera.
  * Si se invoca nuevamente mientras otra petición está en vuelo, la previa se aborta.
  */
-const fetchInventory = async () => {
+const fetchInventory = async (query) => {
+  const q = typeof query === 'string' ? query : searchQuery.value.trim();
   loading.value = true;
   error.value = null;
 
   const signal = raceController.getSignal();
 
   try {
-    const data = await itemsService.getItems(signal);
+    const data = await itemsService.getItems(signal, q);
     items.value = data;
   } catch (err) {
     if (isAbortError(err)) {
@@ -68,9 +69,18 @@ const fetchInventory = async () => {
     console.error('[InventoryView] Error al cargar inventario:', err);
     error.value = err;
   } finally {
-    loading.value = false;
+    if (!signal.aborted) {
+      loading.value = false;
+    }
   }
 };
+
+// Al escribir en el buscador en línea, consulta la API cancelando peticiones intermedias (AbortController)
+watch(searchQuery, (newQuery) => {
+  if (isOnline.value) {
+    fetchInventory(newQuery.trim());
+  }
+});
 
 // Filtrado y ordenamiento computado
 const filteredItems = computed(() => {
@@ -177,6 +187,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   raceController.abort();
+  if (typeof socketCleanup === 'function') {
+    socketCleanup();
+  }
   window.removeEventListener('online', handleOnlineStatus);
   window.removeEventListener('offline', handleOnlineStatus);
   if (toastTimer) clearTimeout(toastTimer);

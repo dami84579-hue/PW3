@@ -10,6 +10,8 @@ import { itemsService } from '@/services/itemsService';
 import StatusFeedback from '@/components/StatusFeedback.vue';
 
 const auditData = ref(null);
+const healthData = ref(null);
+const metricsData = ref(null);
 const loading = ref(true);
 const error = ref(null);
 const exporting = ref(false);
@@ -19,8 +21,14 @@ const fetchAudit = async () => {
   error.value = null;
 
   try {
-    const data = await itemsService.getSessionAudit();
-    auditData.value = data;
+    const [audit, health, metricsRes] = await Promise.all([
+      itemsService.getSessionAudit(),
+      itemsService.getHealthStatus().catch(() => null),
+      itemsService.getPerformanceMetrics().catch(() => null)
+    ]);
+    auditData.value = audit;
+    healthData.value = health;
+    metricsData.value = metricsRes?.metrics || null;
   } catch (err) {
     console.error('[AuditView] Error:', err);
     error.value = err;
@@ -33,6 +41,7 @@ const handleDownload = async (format) => {
   exporting.value = true;
   try {
     await itemsService.downloadExport(format);
+    await fetchAudit();
   } catch (err) {
     alert(`Error al exportar inventario en formato ${format.toUpperCase()}: ${err.message}`);
   } finally {
@@ -136,6 +145,55 @@ onMounted(() => {
         </button>
       </div>
     </header>
+
+    <!-- Panel de Observabilidad en Producción: Health Check & Métricas de Rendimiento -->
+    <section v-if="healthData || metricsData" class="observability-grid">
+      <div v-if="healthData" class="obs-card">
+        <div class="obs-header">
+          <span class="obs-title">🩺 Health Check (<code>/api/health</code>)</span>
+          <span class="health-pill" :class="healthData.status === 'UP' ? 'pill-up' : 'pill-down'">
+            {{ healthData.status }}
+          </span>
+        </div>
+        <div class="obs-metrics">
+          <div class="obs-item">
+            <span class="obs-label">Base de Datos ({{ healthData.database?.engine }})</span>
+            <span class="obs-val">{{ healthData.database?.status }} • {{ healthData.database?.latencyMs }} ms</span>
+          </div>
+          <div class="obs-item">
+            <span class="obs-label">Conexión Enmascarada (Sin Secretos)</span>
+            <span class="obs-val mono">{{ healthData.database?.connection }}</span>
+          </div>
+          <div class="obs-item">
+            <span class="obs-label">Uptime & Entorno</span>
+            <span class="obs-val">{{ healthData.uptimeSeconds }}s ({{ healthData.environment }})</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="metricsData" class="obs-card">
+        <div class="obs-header">
+          <span class="obs-title">⚡ Métricas de Rendimiento (<code>/api/metrics</code>)</span>
+          <span class="health-pill pill-info">{{ metricsData.throughputRps }} req/s</span>
+        </div>
+        <div class="obs-metrics">
+          <div class="obs-item">
+            <span class="obs-label">Latencia HTTP (Promedio / P50 / P95)</span>
+            <span class="obs-val">
+              Avg: {{ metricsData.latencyMs?.avg }} ms • P50: {{ metricsData.latencyMs?.p50 }} ms • P95: {{ metricsData.latencyMs?.p95 }} ms
+            </span>
+          </div>
+          <div class="obs-item">
+            <span class="obs-label">Peticiones Totales / Tasa Error 5xx</span>
+            <span class="obs-val">{{ metricsData.totalRequests }} req • {{ metricsData.errorRatePercent }}% errores</span>
+          </div>
+          <div class="obs-item">
+            <span class="obs-label">Memoria Node.js (Heap / RSS)</span>
+            <span class="obs-val">{{ metricsData.memoryMb?.heapUsed }} MB / {{ metricsData.memoryMb?.rss }} MB</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Resumen de Sesión -->
     <section v-if="auditData" class="session-summary-card">
@@ -275,6 +333,89 @@ onMounted(() => {
   gap: 1.5rem;
   margin-bottom: 2rem;
   flex-wrap: wrap;
+}
+
+.observability-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.obs-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+}
+
+.obs-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.obs-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+
+.health-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+}
+
+.pill-up {
+  background-color: #ecfdf5;
+  color: #059669;
+}
+
+.pill-down {
+  background-color: #fef2f2;
+  color: #dc2626;
+}
+
+.pill-info {
+  background-color: #eff6ff;
+  color: #2563eb;
+}
+
+.obs-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.obs-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.obs-label {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.obs-val {
+  color: #0f172a;
+  font-weight: 700;
+  text-align: right;
+}
+
+.obs-val.mono {
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: #2563eb;
 }
 
 .summary-item {

@@ -10,12 +10,14 @@ import { io } from 'socket.io-client';
 export const itemsService = {
   /**
    * Obtiene la lista completa de productos.
-   * Admite un signal opcional para prevenir condiciones de carrera.
+   * Admite un signal opcional para prevenir condiciones de carrera y término de búsqueda.
    * @param {AbortSignal} [signal]
+   * @param {string} [search]
    * @returns {Promise<Array>}
    */
-  async getItems(signal) {
-    const res = await request('/items', {
+  async getItems(signal, search = '') {
+    const query = search ? `?q=${encodeURIComponent(search)}` : '';
+    const res = await request(`/items${query}`, {
       method: 'GET',
       signal
     });
@@ -96,13 +98,41 @@ export const itemsService = {
   },
 
   /**
+   * Consulta el estado de salud del backend y base de datos (GET /api/health).
+   * @returns {Promise<Object>}
+   */
+  async getHealthStatus() {
+    return await request('/health', {
+      method: 'GET'
+    });
+  },
+
+  /**
+   * Consulta las métricas de rendimiento del servidor en tiempo real (GET /api/metrics).
+   * @returns {Promise<Object>}
+   */
+  async getPerformanceMetrics() {
+    return await request('/metrics', {
+      method: 'GET'
+    });
+  },
+
+  /**
    * Descarga la exportación del inventario en formato CSV o JSON.
    * @param {'json'|'csv'} format 
    */
   async downloadExport(format = 'json') {
-    const blob = await request(`/items/export?format=${format}`, {
-      method: 'GET'
+    const result = await request(`/items/export?format=${format}`, {
+      method: 'GET',
+      responseType: 'blob'
     });
+
+    const blob = result instanceof Blob
+      ? result
+      : new Blob(
+          [typeof result === 'string' ? result : JSON.stringify(result, null, 2)],
+          { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' }
+        );
 
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -118,16 +148,19 @@ export const itemsService = {
 /**
  * Cliente WebSocket opcional para sincronización en tiempo real vía Socket.io.
  * Mantiene la reactividad de la SPA cuando ocurren cambios en el backend.
+ * Retorna una función de limpieza para desuscribir el listener al desmontar la vista.
  */
 let socketInstance = null;
+const WS_URL = import.meta.env?.VITE_WS_URL || undefined;
 
 export function connectInventorySocket(onEvent) {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined') return () => {};
 
   try {
     if (!socketInstance) {
-      socketInstance = io({
+      socketInstance = io(WS_URL, {
         path: '/socket.io',
+        withCredentials: true,
         reconnectionAttempts: 5,
         timeout: 5000,
         transports: ['websocket', 'polling']
@@ -135,13 +168,18 @@ export function connectInventorySocket(onEvent) {
     }
 
     if (onEvent) {
+      socketInstance.off('inventario:cambio', onEvent);
       socketInstance.on('inventario:cambio', onEvent);
     }
 
-    return socketInstance;
+    return () => {
+      if (socketInstance && onEvent) {
+        socketInstance.off('inventario:cambio', onEvent);
+      }
+    };
   } catch (err) {
     console.warn('[Socket.io] No se pudo inicializar WebSocket:', err.message);
-    return null;
+    return () => {};
   }
 }
 

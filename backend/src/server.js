@@ -7,17 +7,19 @@
 const http = require('http');
 const { Server } = require('socket.io');
 const app = require('./app');
+const env = require('./config/env');
 
-const PORT = process.env.PORT || 3000;
+const PORT = env.PORT;
 
 // Creación del servidor HTTP a partir de la app Express
 const server = http.createServer(app);
 
-// Inicialización de Socket.io sobre el servidor HTTP
+// Inicialización de Socket.io sobre el servidor HTTP con CORS desde variables de entorno
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE']
+    origin: env.isProduction && !env.CORS_ORIGINS.includes('*') ? env.CORS_ORIGINS : '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    credentials: true
   }
 });
 

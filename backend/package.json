@@ -1,15 +1,21 @@
 {
   "name": "inventario-api-backend",
-  "version": "1.0.0",
-  "description": "API REST de Gestión de Inventario con Express, SQLite3 y Socket.io",
+  "version": "1.1.0",
+  "description": "API REST de Gestión de Inventario en Producción con Express, SQLite3/PostgreSQL, Health Check, Métricas y Socket.io",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/test_endpoints.js"
+    "seed": "node src/config/seed.js",
+    "test": "node test/test_endpoints.js",
+    "benchmark": "node test/benchmark_performance.js",
+    "db:backup": "node scripts/backup_db.js",
+    "db:restore": "node scripts/restore_db.js"
   },
   "dependencies": {
     "express": "^4.19.2",
     "express-session": "^1.18.0",
+    "memorystore": "^1.6.8",
+    "pg": "^8.23.1",
     "socket.io": "^4.7.5",
     "sqlite3": "^5.1.7"
   },
@@ -17,4 +23,3 @@
     "socket.io-client": "^4.7.5"
   }
 }
-

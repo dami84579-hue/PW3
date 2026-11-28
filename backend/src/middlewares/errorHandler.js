@@ -30,27 +30,53 @@ const notFoundHandler = (req, res, next) => {
  * Middleware global de manejo de errores.
  */
 const errorHandler = (err, req, res, next) => {
-  // Detectar errores de restricción UNIQUE en SQLite (código 409 Conflict)
-  const isSqliteConstraint = err.code === 'SQLITE_CONSTRAINT' || 
+  // Detectar errores de restricción UNIQUE o CHECK en SQLite3 y PostgreSQL (23505 / 23514)
+  const isUniqueConstraint =
+    err.code === '23505' ||
     (typeof err.message === 'string' && (
       err.message.includes('UNIQUE constraint failed') ||
-      err.message.includes('CHECK constraint failed')
+      err.message.includes('duplicate key value violates unique constraint')
     ));
 
-  let statusCode = err.statusCode || (isSqliteConstraint ? 409 : 500);
+  const isCheckConstraint =
+    err.code === '23514' ||
+    (typeof err.message === 'string' && (
+      err.message.includes('CHECK constraint failed') ||
+      err.message.includes('violates check constraint')
+    ));
+
+  const isDbConstraint = err.code === 'SQLITE_CONSTRAINT' || isUniqueConstraint || isCheckConstraint;
+
+  let statusCode = err.statusCode || (isUniqueConstraint ? 409 : isCheckConstraint ? 400 : 500);
   let message = err.message || 'Error interno del servidor.';
   let details = Array.isArray(err.details) ? [...err.details] : [];
 
-  if (isSqliteConstraint) {
-    statusCode = 409;
-    if (err.message && err.message.includes('items.sku')) {
+  if (isDbConstraint) {
+    if (isUniqueConstraint || (err.message && err.message.includes('items.sku'))) {
+      statusCode = 409;
       message = 'Conflicto: Ya existe un producto registrado con el SKU proporcionado.';
       details = ['El campo "sku" debe ser único en todo el inventario.'];
-    } else if (err.message && err.message.includes('CHECK constraint failed')) {
+    } else if (isCheckConstraint) {
       statusCode = 400;
       message = 'Error de restricción: Los valores de stock o precio violan las reglas de integridad de la base de datos.';
       details = ['El stock debe ser >= 0 y el precio debe ser > 0.'];
     }
+  }
+
+  // Errores inesperados (5xx): registrar el detalle en el servidor y responder un mensaje genérico,
+  // para no exponer al cliente mensajes internos de la base de datos o del entorno.
+  if (statusCode >= 500) {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'ERROR',
+      requestId: req.requestId,
+      method: req.method,
+      url: req.originalUrl,
+      error: err.message,
+      stack: err.stack
+    }));
+    message = 'Error interno del servidor.';
+    details = [];
   }
 
   // Respuesta conforme al contrato estricto, incluyendo campos en español

@@ -1,0 +1,49 @@
+# =============================================================================
+# RENDER BLUEPRINT (Infraestructura como Código para Backend + Base de Datos)
+# Despliega automáticamente el servicio Web API REST con Health Check y HTTPS
+#
+# Persistencia: el disco de los servicios web del plan free es efímero (se borra en cada
+# deploy o reinicio), por lo que SQLite perdería todos los datos. Se usa PostgreSQL
+# gestionado por Render. Nota: la base de datos del plan free de Render expira a los
+# 30 días; para uso continuo cambie a un plan de pago o use DATABASE_URL de Neon/Supabase.
+#
+# Mínimo privilegio: Render crea "inventario_owner" como dueño de la base. Después del primer
+# despliegue, ejecute backend/sql/provision_least_privilege.sql con ese usuario (psql + URL
+# externa) para crear "inventario_app_user" (solo SELECT/INSERT/UPDATE/DELETE), y configure
+# DATABASE_URL del servicio con la URL interna de ese usuario.
+# =============================================================================
+databases:
+  - name: inventario-db
+    plan: free
+    databaseName: inventario_prod
+    user: inventario_owner
+
+services:
+  - type: web
+    name: inventario-api-backend
+    env: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci
+    # El seed es idempotente (solo inserta si la tabla está vacía) y se ejecuta al iniciar,
+    # cuando la base de datos ya es accesible.
+    startCommand: npm run seed && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ENFORCE_HTTPS
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      # Se define en el panel de Render con la URL de inventario_app_user (nunca en Git).
+      # Para el primer arranque puede usar temporalmente la URL interna del dueño, que crea el esquema.
+      - key: DATABASE_URL
+        sync: false
+      # La URL interna de Render (red privada) no usa SSL
+      - key: DATABASE_SSL
+        value: "false"

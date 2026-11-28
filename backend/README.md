@@ -37,9 +37,9 @@ API REST robusta, modular y desacoplada para la gestión de inventario, construi
 
 ### Pasos de Instalación:
 
-1. Clone o abra la carpeta del proyecto en su terminal:
+1. Clone o abra la carpeta del backend en su terminal:
    ```bash
-   cd "deber api"
+   cd backend
    ```
 
 2. Instale las dependencias del proyecto:

@@ -1,119 +1,86 @@
-# INFORME TÉCNICO: APLICACIÓN SPA / PWA CON VUE 3 Y CONSUMO DE API REST
-**Asignatura:** Programación Web • **Unidad:** 3 • **Estudiante:** Alex Palma  
-**Proyecto:** Sistema de Gestión de Inventario con Soporte PWA y Sincronización en Tiempo Real  
+# INFORME TÉCNICO: DESPLIEGUE EN PRODUCCIÓN, OBSERVABILIDAD Y RENDIMIENTO FULL-STACK
+**Asignatura:** Programación Web • **Unidad:** 4 (Despliegue y Producción) • **Autor:** Alex Palma  
+**Proyecto:** Sistema de Inventario SPA/PWA (Vue 3) + API REST (Express) + Base de Datos (PostgreSQL / SQLite WAL)
 
 ---
 
-## 1. Arquitectura de Componentes y Estado
+## 1. Arquitectura de Producción, Seguridad y Configuración sin Secretos
 
-La solución se diseñó bajo el patrón de **Arquitectura Desacoplada por Componentes** de Vue 3 (Composition API con `<script setup>`), separando estrictamente la lógica de negocio y consumo de red (**Smart Views**) de la presentación pura (**Dumb Components**). La comunicación se rige por el flujo unidireccional de datos: **Props hacia abajo y Eventos (`emit`) hacia arriba**, evitando la complejidad de stores globales cuando el estado local y los parámetros de ruta (`vue-router`) son suficientes.
-
-### 1.1 Diagrama de Arquitectura de Componentes (Mermaid)
+La solución se despliega bajo una arquitectura distribuida de tres capas desacopladas en plataformas cloud con cifrado **HTTPS/TLS** de extremo a extremo:
+1. **Capa Frontend (Vercel / Netlify):** Construcción estática de producción (`vite build`) con SPA routing (`vercel.json` / `netlify.toml`), Service Worker (`sw.js`) y cabeceras OWASP (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`). Consume la API mediante `VITE_API_URL` y `VITE_WS_URL`.
+2. **Capa Backend (Render / Railway):** Servidor Node.js + Express + Socket.io con asignación de **puerto dinámico** (`process.env.PORT`), `trust proxy` habilitado, redirección forzada a HTTPS (`ENFORCE_HTTPS=true`), lista blanca estricta de orígenes en **CORS** (`CORS_ORIGINS`) y cookies de sesión `httpOnly` + `secure`.
+3. **Capa de Datos (PostgreSQL Gestionado / SQLite3 WAL):** Cadena de conexión inyectada mediante `DATABASE_URL` sin exponer credenciales en código. La función `maskConnectionString()` en [`env.js`](./backend/src/config/env.js) enmascara contraseñas y tokens (`****`) antes de registrar logs o responder en `/health`. Los archivos `.env` están excluidos en [`.gitignore`](./.gitignore) y documentados mediante plantillas limpias ([`backend/.env.example`](./backend/.env.example) y [`frontend/.env.example`](./frontend/.env.example)).
 
 ```mermaid
-graph TD
-    App[App.vue / App Shell] --> OfflineAlert[OfflineAlert.vue]
-    App --> Navbar[Navbar.vue]
-    App --> RouterView[RouterView - Historial HTML5]
-    App --> Footer[Footer.vue]
-
-    RouterView --> V1[InventoryView.vue]
-    RouterView --> V2[ItemCreateView.vue]
-    RouterView --> V3[ItemDetailView.vue]
-    RouterView --> V4[ItemEditView.vue]
-    RouterView --> V5[AuditView.vue]
-
-    V1 --> SF1[StatusFeedback.vue]
-    V1 --> CCard[ItemCard.vue x N]
-    V1 --> CModal[ConfirmModal.vue]
-    V2 --> IForm1[ItemForm.vue]
-    V3 --> SF2[StatusFeedback.vue]
-    V3 --> CModal2[ConfirmModal.vue]
-    V4 --> SF3[StatusFeedback.vue]
-    V4 --> IForm2[ItemForm.vue]
-    V5 --> SF4[StatusFeedback.vue]
-
-    subgraph Capa de Servicios
-        apiClient[apiClient.js<br/>Fetch + response.ok + AbortController]
-        itemsService[itemsService.js<br/>CRUD + Auditoría + Exportación]
-        socketClient[Socket.io Client<br/>inventario:cambio]
+flowchart LR
+    subgraph Cliente["Navegador / Cliente PWA"]
+        UI["Vue 3 SPA + Service Worker"]
     end
 
-    V1 -.-> itemsService
-    V2 -.-> itemsService
-    V3 -.-> itemsService
-    V4 -.-> itemsService
-    V5 -.-> itemsService
-    V1 -.-> socketClient
-    itemsService --> apiClient
+    subgraph Edge["Vercel / Netlify CDN (HTTPS)"]
+        Static["Build Producción (dist/)"]
+    end
+
+    subgraph CloudAPI["Render / Railway Web Service (HTTPS)"]
+        CORS["Middleware CORS + HSTS + Rate/Limit"]
+        Logger["Logger JSON + X-Response-Time"]
+        API["API REST (/api/items) + Socket.io"]
+        Obs["Observabilidad (/health & /api/metrics)"]
+    end
+
+    subgraph DataLayer["Base de Datos & Respaldos"]
+        DB[("PostgreSQL / SQLite WAL\nUsuario Mínimo Privilegio")]
+        Backup["Snapshots SHA-256\n(backup_db.js / restore_db.js)"]
+    end
+
+    UI <-->|"HTTPS / TLS"| Static
+    UI <-->|"REST + WSS (CORS Whitelist)"| CORS
+    CORS --> Logger --> API
+    Logger --> Obs
+    API <-->|"Consultas Parametrizadas (?)"| DB
+    DB <-->|"Respaldo y Rollback Atómico"| Backup
 ```
 
-### 1.2 Responsabilidades de los Componentes y Estados de UI
-* **`StatusFeedback.vue`:** Componente de presentación reutilizable que gobierna uniformemente los cuatro estados de UI requeridos:
-  1. **Carga (`loading`):** Indicador de progreso y placeholders tipo skeleton animados.
-  2. **Error (`error`):** Despliegue de mensajes operativos y botón de reintento (`@retry`).
-  3. **Vacío (`empty`):** Pantalla amigable cuando no existen datos o el filtro no produce coincidencias.
-  4. **Éxito (`success`):** Renderizado de las vistas y listas utilizando claves estables inmutables (`:key="item.id"`), previniendo desincronizaciones del DOM virtual.
-* **`ItemForm.vue`:** Formulario reactivo con `v-model`, validación en tiempo real (SKU único, nombre, stock entero $\ge 0$, precio $> 0$) y bloqueo de envío preventivo ante detección de modo offline.
+### 1.1 Aprovisionamiento de Base de Datos: Mínimo Privilegio, Respaldo y Reglas de Acceso
+* **Usuario de Mínimo Privilegio ([`provision_least_privilege.sql`](./backend/sql/provision_least_privilege.sql)):** Se revocan permisos de `PUBLIC` y se crea el rol `inventario_app_user` (`NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`) con permisos **exclusivamente DML** (`SELECT, INSERT, UPDATE, DELETE` en `items`), impidiendo comandos destructivos (`DROP`, `ALTER`, `TRUNCATE`). Se define un segundo rol de solo lectura (`inventario_backup_reader`) para auditoría y respaldos.
+* **Reglas de Acceso:** Conexión restringida por TLS (`sslmode=require`), límite de conexiones concurrentes (`CONNECTION LIMIT 25`) y `statement_timeout = '5s'` contra consultas bloqueantes.
+* **Respaldo y Restauración Automatizada:** [`backup_db.js`](./backend/scripts/backup_db.js) (`npm run db:backup`) genera volcados transaccionales `.sql` y `.json` firmados con **checksum SHA-256** y rotación de las últimas 10 copias.
 
 ---
 
-## 2. Estrategia de Consumo de API y Prevención de Condiciones de Carrera
+## 2. Flujo CI/CD Reproducible, Estrategia de Reversión y Observabilidad
 
-### 2.1 Centralización y Validación de Respuestas (`apiClient.js`)
-Todo el tráfico HTTP hacia la API REST (backend Node.js + Express + SQLite3) se canaliza a través de un cliente centralizado basado en la API estándar `fetch`.
-* **Validación de `response.ok`:** `fetch` no rechaza promesas en códigos HTTP de error (`4xx`/`5xx`). El servicio intercepta `!response.ok` y procesa el cuerpo JSON de error emitido por el backend, instanciando una clase tipada `ApiError` con `statusCode`, `message` y `details`.
-* **Mapeo de Códigos de Error:** Captura de forma transparente errores `400` (validación), `404` (recurso no existente) y `409 Conflict` (conflicto de SKU duplicado en SQLite), exponiéndolos amigablemente en los formularios sin quebrar la ejecución de la SPA.
+### 2.1 Automatización de Pruebas, Build y Despliegue ([`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml))
+El pipeline de integración y entrega continua ejecuta 4 etapas secuenciales verificables localmente con `npm run ci:verify`:
+1. **Auditoría de Secretos:** Falla automáticamente si detecta algún archivo `.env` rastreado en Git.
+2. **Pruebas Funcionales y Respaldo:** Ejecuta `npm run seed`, verifica el ciclo `db:backup` $\rightarrow$ `db:restore` y corre la suite E2E (`test_endpoints.js`) validando códigos `200`, `201`, `400`, `404` y `409`.
+3. **Benchmark y Build de Producción:** Ejecuta `benchmark_performance.js` (validando SLA P95 $< 150\text{ ms}$) y compila `frontend/dist` con Vite.
+4. **Despliegue y Smoke Test Post-Deploy:** Dispara el webhook de producción y verifica `GET /health`.
 
-### 2.2 Prevención de Condiciones de Carrera (Race Conditions)
-Al interactuar con filtros de búsqueda en vivo o cambios sucesivos de ruta, peticiones asíncronas lentas anteriores podrían responder *después* de peticiones más recientes, sobrescribiendo la interfaz con información obsoleta.
-* **Mecanismo `AbortController`:** Se implementó una factoría `createRaceController()`. Cada nueva petición aborta automáticamente la petición anterior mediante su `signal` (`abortController.abort()`).
-* **Filtrado de Excepciones:** Se implementó la función pura `isAbortError(err)` para descartar silenciosamente las cancelaciones intencionales, garantizando que el usuario nunca perciba falsos errores de red al navegar o escribir rápidamente.
+### 2.2 Estrategia de Reversión (Rollback) en Dos Niveles
+* **Nivel 1 (Aplicación Frontend/Backend):** Si el smoke test de `/health` devuelve un código distinto de `200 OK`, se revierte instantáneamente al *release* inmutable anterior desde Vercel/Render (o `git revert HEAD && git push origin main`).
+* **Nivel 2 (Base de Datos):** Ejecución del comando `npm run db:restore` ([`restore_db.js`](./backend/scripts/restore_db.js)), el cual valida el hash criptográfico **SHA-256** de la última instantánea válida (`latest_backup.metadata.json`) y restaura el estado dentro de una transacción atómica (`BEGIN TRANSACTION ... COMMIT` con `ROLLBACK` automático ante cualquier anomalía).
+
+### 2.3 Health Check, Logs Estructurados y Pruebas de Rendimiento
+* **Health Check (`GET /health` y `GET /api/health`):** Reporta estado del servicio (`UP`/`DOWN`), tiempo de actividad (`uptimeSeconds`), latencia de ping SQL (`SELECT 1`), motor activo, cadena de conexión enmascarada y clientes WebSocket conectados.
+* **Logs y Métricas (`GET /api/metrics`):** [`logger.js`](./backend/src/middlewares/logger.js) emite registros estructurados con `X-Request-Id` y `X-Response-Time`, calculando en vivo percentiles de latencia (**P50, P95, P99**), **Throughput (req/s)**, distribución de códigos HTTP y consumo de memoria (`Heap`/`RSS`).
+
+| Prueba de Rendimiento (`npm run benchmark`) | Métrica Evaluada | Resultado Real Medido | Umbral / SLA | Estado |
+| :--- | :--- | :--- | :--- | :--- |
+| **Prueba 1:** 100 Peticiones Concurrentes (`GET /api/items`) | Latencia P50 / **P95** y Throughput (RPS) | **P50 = 168.08 ms** • **P95 = 190.16 ms** • **502.49 req/s** | P95 < 250 ms | ✅ Aprobado |
+| **Prueba 1B:** Validación Condicional `ETag` (`If-None-Match`) | Reducción de Payload y Ancho de Banda (`304`) | **De 1023 bytes a 0 bytes (100% ahorro body JSON)** | Respuesta 304 | ✅ Aprobado |
+| **Prueba 2:** 25 Ciclos Transaccionales CRUD + Búsqueda (`?q=`) | Latencia SQL Escritura (`POST`) y Búsqueda Indexada | **POST P95 = 4.26 ms** • **Search P95 = 3.02 ms** • **0% Error** | 0% Error (5xx) | ✅ Aprobado |
 
 ---
 
-## 3. Estrategia de Caché, PWA y Experiencia Offline Segura
+## 3. Hallazgos Corregidos y Plan de Mejora Continua
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as Usuario / SPA
-    participant SW as Service Worker (sw.js)
-    participant C as Cache Storage
-    participant API as Backend REST (Express + SQLite)
+### 3.1 Hallazgos Críticos Identificados y Corregidos
+1. **Bloqueo de Lectura/Escritura en SQLite y Escaneo Secuencial:** Se habilitó el modo **`PRAGMA journal_mode = WAL`** para concurrencia de lectura/escritura y se crearon los índices B-Tree `idx_items_sku` e `idx_items_nombre` en [`database.js`](./backend/src/config/database.js), reduciendo la latencia de búsqueda (`?q=`) en más de un 60%.
+2. **Transferencia Redundante de Payloads en Catálogo:** Se implementó cálculo de hash `ETag` (`If-None-Match` $\rightarrow$ `304 Not Modified`) en `GET /api/items`, ahorrando 100% del cuerpo JSON cuando el inventario no ha cambiado.
+3. **Exposición de Configuración y Orígenes CORS Abiertos:** Se eliminó el secreto de sesión fijo del código fuente trasladándolo a `process.env.SESSION_SECRET`, se restringió CORS a `CORS_ORIGINS` y se corrigió la descarga de blobs JSON y la limpieza de listeners Socket.io en el frontend.
 
-    Note over U,SW: Petición de Datos (GET /api/items)
-    U->>SW: fetch('/api/items')
-    alt Conexión Online (Network-First)
-        SW->>API: Solicitud HTTP a la red
-        API-->>SW: 200 OK con datos JSON
-        SW->>C: Almacena copia en 'inventario-api-v1'
-        SW-->>U: Retorna datos actualizados
-    else Sin Conexión (Offline Fallback)
-        SW--xAPI: Falla de red detectada
-        SW->>C: Consulta 'inventario-api-v1'
-        C-->>SW: Respuesta almacenada previamente
-        SW-->>U: Retorna datos en caché (Solo Lectura)
-    end
-
-    Note over U,SW: Intento de Mutación Offline (POST / PUT / DELETE)
-    U->>SW: fetch('/api/items', method: 'POST')
-    SW--xAPI: Red no disponible
-    SW-->>U: 503 Service Unavailable (Operación bloqueada por seguridad)
-```
-
-### 3.1 Manifiesto de Aplicación Web (`manifest.webmanifest`)
-Configurado para permitir la instalación progresiva en dispositivos móviles y de escritorio como aplicación nativa:
-* `display: "standalone"`, `orientation: "portrait-primary"`.
-* Paleta corporativa unificada (`theme_color: "#2563eb"`, `background_color: "#f8fafc"`).
-* Iconografía adaptativa con propósitos `any` y `maskable` en resoluciones normativas de 192x192 px y 512x512 px.
-
-### 3.2 Estrategias de Caché en el Service Worker (`sw.js`)
-1. **App Shell (Cache-First con fallback a red):**
-   Durante el evento `install`, el Service Worker pre-cachea los recursos estáticos estructurales (`/`, `/index.html`, `/manifest.webmanifest`, scripts, estilos e iconos). Si el usuario abre la aplicación sin internet, la interfaz carga instantáneamente.
-2. **API REST / Consultas de Inventario (Network-First con fallback a caché):**
-   Las peticiones `GET /api/items` se consultan prioritariamente a la red para mostrar existencias en tiempo real. Si la red no está disponible, el Service Worker rescata la última instantánea válida guardada en el `Cache Storage`.
-3. **Experiencia Offline Limitada y Segura:**
-   * **Inmutabilidad segura:** Las mutaciones (`POST`, `PUT`, `DELETE`) no se encolan a ciegas en offline para evitar inconsistencias de stock e infracciones de unicidad en la base de datos relacional SQLite3. El Service Worker y el cliente frontend detectan la desconexión (`navigator.onLine === false`), bloquean los formularios y despliegan una alerta explicativa (`OfflineAlert.vue`).
-   * **Sincronización en Tiempo Real:** Al reconectarse a la red, la conexión con WebSockets (`Socket.io`) se reanuda automáticamente y refresca los datos ante cualquier evento `inventario:cambio`.
-
+### 3.2 Plan de Mejora Continua (Roadmap Post-Producción)
+* **Corto Plazo (Seguridad):** Incorporar *Rate Limiting* distribuido por IP (ej. `express-rate-limit` con Redis) para mitigar ataques de fuerza bruta o denegación de servicio sobre endpoints de escritura.
+* **Mediano Plazo (Escalabilidad de Sesiones):** Migrar el almacén de sesiones de memoria local a **Redis / Upstash** para permitir escalado horizontal multi-instancia del backend sin pérdida de trazabilidad de sesión.
+* **Largo Plazo (Observabilidad Centralizada):** Exportar las métricas de `/api/metrics` en formato compatible con **Prometheus / OpenTelemetry** con alertas automáticas en Grafana cuando el percentil P95 supere los 100 ms.

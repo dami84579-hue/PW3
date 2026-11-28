@@ -1,23 +1,30 @@
 {
-  "name": "unidad-3-spa-pwa-inventario",
-  "version": "1.0.0",
-  "description": "Aplicación SPA/PWA con Vue 3, consumo de API REST en tiempo real y soporte Offline",
+  "name": "unidad-4-produccion-spa-pwa-inventario",
+  "version": "1.1.0",
+  "description": "Solución Full-Stack SPA/PWA con Vue 3, API REST Express, Health Check, Métricas de Rendimiento, Respaldo y Despliegue Cloud",
   "scripts": {
-    "start:backend": "cd backend_pw2 && npm start",
-    "start:frontend": "cd frontend && npm run dev",
-    "build:frontend": "cd frontend && npm run build",
-    "preview:frontend": "cd frontend && npm run preview"
+    "start:backend": "npm --prefix backend start",
+    "test:backend": "npm --prefix backend test",
+    "benchmark": "npm --prefix backend run benchmark",
+    "db:backup": "npm --prefix backend run db:backup",
+    "db:restore": "npm --prefix backend run db:restore",
+    "start:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "preview:frontend": "npm --prefix frontend run preview",
+    "ci:verify": "npm --prefix backend run benchmark && npm --prefix frontend run build"
   },
   "keywords": [
     "vue3",
     "spa",
     "pwa",
-    "service-worker",
-    "sqlite3",
     "rest-api",
-    "socketio"
+    "sqlite3",
+    "postgresql",
+    "health-check",
+    "ci-cd",
+    "render",
+    "vercel"
   ],
   "author": "Alex Palma",
   "license": "MIT"
 }
-
