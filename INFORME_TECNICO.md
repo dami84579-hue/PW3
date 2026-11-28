@@ -6,6 +6,14 @@
 
 ## 1. Arquitectura de Producción, Seguridad y Configuración sin Secretos
 
+| Entregable / Servicio en Producción | Plataforma Cloud | URL Funcional Pública |
+| :--- | :--- | :--- |
+| **Frontend SPA / PWA (Vue 3 + Vite)** | Vercel (Edge CDN + HTTPS) | https://pw-3-weld.vercel.app/ |
+| **Backend API REST + WebSocket** | Render (Node.js 20 LTS + HTTPS) | https://pw4.onrender.com/api/items |
+| **Health Check & Estado de BD** | Render (`/health`) | https://pw4.onrender.com/health |
+| **Telemetría y Métricas (P50 / P95 / RPS)** | Render (`/api/metrics`) | https://pw4.onrender.com/api/metrics |
+| **Repositorio y Pipeline CI/CD** | GitHub + GitHub Actions | https://github.com/dami84579-hue/PW3 |
+
 La solución se despliega bajo una arquitectura distribuida de tres capas desacopladas en plataformas cloud con cifrado **HTTPS/TLS** de extremo a extremo:
 1. **Capa Frontend (Vercel / Netlify):** Construcción estática de producción (`vite build`) con SPA routing (`vercel.json` / `netlify.toml`), Service Worker (`sw.js`) y cabeceras OWASP (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`). Consume la API mediante `VITE_API_URL` y `VITE_WS_URL`.
 2. **Capa Backend (Render / Railway):** Servidor Node.js + Express + Socket.io con asignación de **puerto dinámico** (`process.env.PORT`), `trust proxy` habilitado, redirección forzada a HTTPS (`ENFORCE_HTTPS=true`), lista blanca estricta de orígenes en **CORS** (`CORS_ORIGINS`) y cookies de sesión `httpOnly` + `secure`.

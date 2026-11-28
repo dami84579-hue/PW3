@@ -48,7 +48,7 @@ const DATABASE_SSL = process.env.DATABASE_SSL !== undefined
   : !/localhost|127\.0\.0\.1|sslmode=disable/i.test(DATABASE_URL);
 
 // Lista blanca de orígenes CORS permitidos
-const rawOrigins = process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000';
+const rawOrigins = process.env.CORS_ORIGINS || 'https://pw-3-weld.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000';
 const CORS_ORIGINS = rawOrigins
   .split(',')
   .map((o) => o.trim())

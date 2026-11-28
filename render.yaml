@@ -23,6 +23,6 @@ services:
       - key: SESSION_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        value: "*"
+        value: "https://pw-3-weld.vercel.app,http://localhost:5173"
       - key: DATABASE_URL
         value: sqlite://./inventario.db

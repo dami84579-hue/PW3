@@ -7,14 +7,14 @@
 
 ## 🌐 1. URLs Funcionales y Endpoints de Producción
 
-> **Nota para la entrega:** Al publicar tu repositorio en **Vercel** (Frontend) y **Render** (Backend), reemplaza los dominios de ejemplo en la tabla siguiente con las URLs generadas por tus cuentas:
-
-| Componente | Plataforma | URL Funcional / Endpoint | Propósito |
+| Componente | Plataforma | URL Funcional en Producción | Propósito |
 | :--- | :--- | :--- | :--- |
-| **Frontend SPA / PWA** | Vercel / Netlify | `https://inventario-pwa-vue3.vercel.app` *(Local: `http://localhost:5173`)* | Catálogo, CRUD, Auditoría y Modo Offline |
-| **Backend API REST** | Render / Railway | `https://inventario-api-backend.onrender.com/api/items` *(Local: `http://localhost:3000/api/items`)* | Endpoints CRUD, Búsqueda Indexada y Exportación |
-| **Health Check** | Render / Railway | `https://inventario-api-backend.onrender.com/health` *(Local: `http://localhost:3000/health`)* | Estado de API, latencia SQL y conexión enmascarada |
-| **Métricas de Rendimiento** | Render / Railway | `https://inventario-api-backend.onrender.com/api/metrics` *(Local: `http://localhost:3000/api/metrics`)* | Latencia P50/P95/P99, Throughput (RPS) y Memoria |
+| **Frontend SPA / PWA** | Vercel | **https://pw-3-weld.vercel.app/** | Catálogo, CRUD, Auditoría, Observabilidad y Modo Offline |
+| **Backend API REST** | Render | **https://pw4.onrender.com/api/items** | Endpoints CRUD, Búsqueda Indexada y Exportación CSV/JSON |
+| **Monitor WebSocket** | Render | **https://pw4.onrender.com/** | Panel Backend y Monitor Socket.io en tiempo real |
+| **Health Check** | Render | **https://pw4.onrender.com/health** | Estado de API (`UP`), latencia SQL y conexión enmascarada |
+| **Métricas de Rendimiento** | Render | **https://pw4.onrender.com/api/metrics** | Latencia P50/P95/P99, Throughput (RPS) y Memoria |
+| **Repositorio GitHub** | GitHub | **https://github.com/dami84579-hue/PW3** | Código fuente, pipeline CI/CD y scripts de aprovisionamiento |
 
 ---
 
@@ -125,7 +125,7 @@ npm run ci:verify
    ENFORCE_HTTPS=true
    LOG_LEVEL=info
    DATABASE_URL=sqlite://./inventario.db
-   CORS_ORIGINS=*
+   CORS_ORIGINS=https://pw-3-weld.vercel.app,http://localhost:5173
    SESSION_SECRET=9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e
    ```
    *(Una vez desplegado el Frontend en Vercel, puedes reemplazar `CORS_ORIGINS=*` por el dominio exacto de tu app en Vercel, ej. `https://tu-proyecto.vercel.app`, o conectar una instancia PostgreSQL cambiando `DATABASE_URL`).*
@@ -136,6 +136,6 @@ npm run ci:verify
    * **Framework Preset:** `Vite`
    * **Root Directory:** `frontend`
 3. En **Environment Variables**, agrega:
-   * `VITE_API_URL` = `https://tu-backend-en-render.onrender.com/api`
-   * `VITE_WS_URL` = `https://tu-backend-en-render.onrender.com`
+   * `VITE_API_URL` = `https://pw4.onrender.com/api`
+   * `VITE_WS_URL` = `https://pw4.onrender.com`
 4. Haz clic en **Deploy**. Una vez publicado, entra a la pestaña **Auditoría & Exportación** de la aplicación web para visualizar en vivo las tarjetas de **Health Check (`/api/health`)** y **Métricas de Rendimiento (`/api/metrics`)**.

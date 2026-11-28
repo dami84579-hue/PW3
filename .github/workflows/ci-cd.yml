@@ -87,8 +87,8 @@ jobs:
       - name: Compilar artefactos de producción (dist/)
         working-directory: ./frontend
         env:
-          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://inventario-api-backend.onrender.com/api' }}
-          VITE_WS_URL: ${{ secrets.VITE_WS_URL || 'https://inventario-api-backend.onrender.com' }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://pw4.onrender.com/api' }}
+          VITE_WS_URL: ${{ secrets.VITE_WS_URL || 'https://pw4.onrender.com' }}
         run: npm run build
 
       - name: Publicar artefacto compilado
