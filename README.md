@@ -115,15 +115,20 @@ npm run ci:verify
 2. En [Render.com](https://render.com/), haz clic en **New +** $\rightarrow$ **Blueprint** (o **Web Service**) y selecciona tu repositorio.
 3. Si usas **Web Service** manual:
    * **Root Directory:** `backend`
-   * **Build Command:** `npm install && npm run seed`
+   * **Build Command:** `npm install`
    * **Start Command:** `npm start`
-   * **Health Check Path:** `/health`
-4. En **Environment Variables**, configura:
-   * `NODE_ENV` = `production`
-   * `SESSION_SECRET` = *(Clic en Generate o cadena aleatoria de 64 caracteres)*
-   * `CORS_ORIGINS` = *(URL de tu frontend en Vercel, ej. `https://tu-proyecto.vercel.app`)*
-   * `ENFORCE_HTTPS` = `true`
-   * `DATABASE_URL` = `sqlite://./inventario.db` *(o la cadena de conexión de tu instancia PostgreSQL con el usuario `inventario_app_user`)*
+   * **Advanced $\rightarrow$ Health Check Path:** `/health`
+4. En **Environment Variables**, haz clic en **`Add from .env`** y pega:
+   ```env
+   NODE_VERSION=20
+   NODE_ENV=production
+   ENFORCE_HTTPS=true
+   LOG_LEVEL=info
+   DATABASE_URL=sqlite://./inventario.db
+   CORS_ORIGINS=*
+   SESSION_SECRET=9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e
+   ```
+   *(Una vez desplegado el Frontend en Vercel, puedes reemplazar `CORS_ORIGINS=*` por el dominio exacto de tu app en Vercel, ej. `https://tu-proyecto.vercel.app`, o conectar una instancia PostgreSQL cambiando `DATABASE_URL`).*
 
 ### Paso B: Desplegar Frontend SPA/PWA en Vercel
 1. En [Vercel.com](https://vercel.com/), haz clic en **Add New...** $\rightarrow$ **Project** e importa el mismo repositorio de GitHub.

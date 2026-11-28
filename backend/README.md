@@ -1,265 +1,77 @@
-# 📦 API REST de Gestión de Inventario en Tiempo Real
+# 📦 Backend API REST de Inventario en Producción (Express + SQLite WAL / PostgreSQL + Socket.io)
 
-API REST robusta, modular y desacoplada para la gestión de inventario, construida desde cero bajo principios de **arquitectura en capas** y **programación funcional** con **Node.js**, **Express**, **SQLite3**, **express-session** y **Socket.io**.
+Servidor Backend API REST preparado para **Despliegue en Producción**, con soporte de **HTTPS/HSTS**, **CORS por lista blanca**, **Puerto Dinámico (`PORT`)**, **Variables de Entorno sin Secretos**, **Health Check (`/health`)**, **Logs Estructurados y Métricas de Rendimiento P95 (`/api/metrics`)**, **Aprovisionamiento SQL de Mínimo Privilegio** y **Scripts Automatizados de Respaldo y Reversión (Rollback SHA-256)**.
 
 ---
 
-## 🏛️ Estructura del Proyecto
+## 🏛️ Estructura del Backend
 
 ```text
-├── inventario.db            # Base de datos SQLite local (autogenerada)
-├── package.json             # Metadatos, dependencias y scripts de ejecución
-├── README.md                # Guía de reproducción paso a paso y ejemplos cURL
-├── INFORME_TECNICO.md       # Informe técnico condensado de arquitectura y diseño
+backend/
+├── .env.example                     # Plantilla de variables de entorno sin secretos expuestos
+├── .node-version                    # Fija Node.js 20 LTS para despliegues cloud (Render / Railway)
+├── inventario.db                    # Base de datos SQLite3 en modo WAL con índices B-Tree
+├── package.json                     # Scripts de arranque, pruebas, benchmark, backup y restore
+├── scripts/
+│   ├── backup_db.js                 # Respaldo transaccional (.sql + .json) firmado con SHA-256 y rotación
+│   └── restore_db.js                # Reversión (Rollback) atómica de BD con verificación SHA-256
+├── sql/
+│   └── provision_least_privilege.sql # Script SQL de mínimo privilegio (DML only), rol de backup y SSL
 ├── test/
-│   └── test_endpoints.js    # Suite de pruebas automatizadas E2E y unitarias
+│   ├── test_endpoints.js            # Suite de pruebas unitarias y E2E (200, 201, 400, 404, 409)
+│   └── benchmark_performance.js     # Suite de 2 pruebas de rendimiento (Concurrencia P95/ETag + Estrés SQL)
 └── src/
-    ├── app.js               # Configuración de Express, middlewares y sesiones
-    ├── server.js            # Inicialización de HTTP Server y Socket.io
+    ├── app.js                       # Express, cabeceras OWASP HTTPS, CORS, /health y /api/metrics
+    ├── server.js                    # HTTP Server en puerto dinámico y Socket.io en tiempo real
     ├── config/
-    │   └── database.js      # Conexión SQLite3 y funciones parametrizadas
+    │   ├── env.js                   # Carga de variables de entorno y enmascaramiento (maskConnectionString)
+    │   ├── database.js              # Abstracción dual PostgreSQL / SQLite3 WAL + índices + ping de salud
+    │   └── seed.js                  # Semilla de datos iniciales
     ├── middlewares/
-    │   └── errorHandler.js  # Manejo centralizado y uniforme de errores (400, 404, 409, 500)
+    │   ├── logger.js                # Logs estructurados JSON, X-Request-Id, X-Response-Time y métricas P95
+    │   └── errorHandler.js          # Contrato uniforme de errores HTTP (SQLite y PostgreSQL)
     ├── routes/
-    │   └── items.routes.js  # Endpoints CRUD, auditoría de sesión y exportación
-    ├── utils/
-    │   └── validator.js     # Funciones puras e inmutabilidad (Object.freeze, spread)
-    └── public/
-        └── index.html       # Cliente Web en tiempo real con Socket.io
+    │   └── items.routes.js          # CRUD parametrizado, búsqueda (?q=), ETag (304) y exportación CSV/JSON
+    └── utils/
+        └── validator.js             # Funciones puras e inmutabilidad (Object.freeze)
 ```
 
 ---
 
-## 🚀 Requisitos Previos e Instalación
-
-1. **Node.js** (versión 18 o superior recomendada).
-2. **NPM** (incluido con Node.js).
-
-### Pasos de Instalación:
-
-1. Clone o abra la carpeta del backend en su terminal:
-   ```bash
-   cd backend
-   ```
-
-2. Instale las dependencias del proyecto:
-   ```bash
-   npm install
-   ```
-
-3. Inicie el servidor:
-   ```bash
-   npm start
-   ```
-   El servidor estará disponible en `http://localhost:3000`.
-
-4. Para ejecutar la suite de pruebas automatizadas:
-   ```bash
-   npm test
-   ```
-
----
-
-## 🌐 Panel Web en Tiempo Real (Socket.io)
-
-Abra en su navegador la URL:
-👉 **`http://localhost:3000/`**
-
-La página web se conecta automáticamente al servidor mediante WebSockets (`Socket.io`) y mostrará en vivo cada acción realizada en el inventario (`CREATED`, `UPDATED`, `DELETED`) sin necesidad de recargar la página.
-
----
-
-## 📡 Guía Completa de Endpoints con `curl`
-
-Para simular una sesión persistente y auditar el historial de acciones mediante `express-session`, se utilizan las banderas `-c cookies.txt` (guardar cookies) y `-b cookies.txt` (enviar cookies guardadas).
-
-### 1. Crear un Producto (`POST /api/items`)
-Código HTTP esperado: `201 Created`
+## 🚀 Comandos Reproducibles (Pruebas, Benchmark, Respaldo y Reversión)
 
 ```bash
-curl -i -X POST http://localhost:3000/api/items \
-  -c cookies.txt -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{"sku": "MON-4K-01", "nombre": "Monitor LG UltraFine 4K", "stock": 12, "precio": 499.99}'
-```
+cd backend
+npm install
 
-**Respuesta JSON esperada (`201`):**
-```json
-{
-  "estado": "éxito",
-  "status": "success",
-  "mensaje": "Producto registrado exitosamente en el inventario.",
-  "datos": {
-    "id": 1,
-    "sku": "MON-4K-01",
-    "nombre": "Monitor LG UltraFine 4K",
-    "stock": 12,
-    "precio": 499.99
-  }
-}
+# 1. Iniciar servidor en modo producción o desarrollo (Puerto dinámico PORT || 3000)
+npm start
+
+# 2. Ejecutar suite de pruebas funcionales y contrato de API
+npm test
+
+# 3. Ejecutar suite de 2 pruebas de rendimiento (Concurrencia 100 req P95/ETag + Estrés CRUD SQL)
+npm run benchmark
+
+# 4. Generar respaldo de Base de Datos verificado con hash SHA-256 (.sql y .json)
+npm run db:backup
+
+# 5. Ejecutar reversión / restauración atómica (Rollback) desde el último respaldo válido
+npm run db:restore
 ```
 
 ---
 
-### 2. Conflicto por SKU Duplicado (`POST /api/items`)
-Código HTTP esperado: `409 Conflict` (captura de restricción `UNIQUE` en SQLite).
+## 🩺 Endpoints de Observabilidad, Seguridad y CRUD
 
-```bash
-curl -i -X POST http://localhost:3000/api/items \
-  -c cookies.txt -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{"sku": "MON-4K-01", "nombre": "Otro Monitor", "stock": 5, "precio": 300}'
-```
-
-**Respuesta JSON de Error (`409`):**
-```json
-{
-  "status": "error",
-  "code": 409,
-  "message": "Conflicto: Ya existe un producto registrado con el SKU proporcionado.",
-  "details": [
-    "El campo \"sku\" debe ser único en todo el inventario."
-  ],
-  "timestamp": "2026-10-31T16:20:00.000Z"
-}
-```
-
----
-
-### 3. Error de Validación de Entrada (`POST /api/items`)
-Código HTTP esperado: `400 Bad Request` (evaluado con funciones puras en `validator.js`).
-
-```bash
-curl -i -X POST http://localhost:3000/api/items \
-  -c cookies.txt -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{"sku": "", "nombre": "A", "stock": -5, "precio": 0}'
-```
-
-**Respuesta JSON de Error (`400`):**
-```json
-{
-  "status": "error",
-  "code": 400,
-  "message": "Error de validación en los datos del ítem.",
-  "details": [
-    "El campo \"sku\" es obligatorio.",
-    "El campo \"nombre\" debe tener entre 2 y 100 caracteres.",
-    "El campo \"stock\" debe ser mayor o igual a 0.",
-    "El campo \"precio\" debe ser un número estrictamente mayor a 0."
-  ],
-  "timestamp": "2026-10-31T16:20:00.000Z"
-}
-```
-
----
-
-### 4. Listar Todo el Inventario (`GET /api/items`)
-Código HTTP esperado: `200 OK`
-
-```bash
-curl -i -X GET http://localhost:3000/api/items \
-  -c cookies.txt -b cookies.txt
-```
-
----
-
-### 5. Consultar un Producto por ID (`GET /api/items/:id`)
-Código HTTP esperado: `200 OK` (o `404 Not Found` si no existe).
-
-```bash
-# Existente (200 OK)
-curl -i -X GET http://localhost:3000/api/items/1 \
-  -c cookies.txt -b cookies.txt
-
-# Inexistente (404 Not Found)
-curl -i -X GET http://localhost:3000/api/items/999 \
-  -c cookies.txt -b cookies.txt
-```
-
----
-
-### 6. Actualizar un Producto (`PUT /api/items/:id`)
-Código HTTP esperado: `200 OK`
-
-```bash
-curl -i -X PUT http://localhost:3000/api/items/1 \
-  -c cookies.txt -b cookies.txt \
-  -H "Content-Type: application/json" \
-  -d '{"sku": "MON-4K-01-PRO", "nombre": "Monitor LG UltraFine 4K Pro Edition", "stock": 20, "precio": 549.99}'
-```
-
----
-
-### 7. Eliminar un Producto (`DELETE /api/items/:id`)
-Código HTTP esperado: `200 OK`
-
-```bash
-curl -i -X DELETE http://localhost:3000/api/items/1 \
-  -c cookies.txt -b cookies.txt
-```
-
----
-
-### 8. Auditoría de la Sesión Actual (`GET /api/items/session-audit`)
-Código HTTP esperado: `200 OK`
-
-Devuelve el identificador de sesión y el histórico inmutable de acciones realizadas en esta sesión:
-
-```bash
-curl -i -X GET http://localhost:3000/api/items/session-audit \
-  -c cookies.txt -b cookies.txt
-```
-
-**Respuesta JSON esperada:**
-```json
-{
-  "estado": "éxito",
-  "status": "success",
-  "idSesion": "4n9u4...",
-  "sessionId": "4n9u4...",
-  "totalAcciones": 6,
-  "historial": [
-    {
-      "id": 1,
-      "accion": "CREAR_PRODUCTO",
-      "detalles": { "id": 1, "sku": "MON-4K-01", "nombre": "Monitor LG UltraFine 4K", "stock": 12, "precio": 499.99 },
-      "timestamp": "2026-10-31T16:20:00.000Z"
-    },
-    {
-      "id": 2,
-      "accion": "ACTUALIZAR_PRODUCTO",
-      "detalles": { ... },
-      "timestamp": "2026-10-31T16:21:00.000Z"
-    }
-  ]
-}
-```
-
----
-
-### 9. Exportación y Descarga de Archivos (`GET /api/items/export`)
-
-Permite descargar el inventario completo en formato JSON o CSV:
-
-```bash
-# Exportar y descargar como JSON
-curl -i -X GET "http://localhost:3000/api/items/export?format=json" \
-  -c cookies.txt -b cookies.txt \
-  -o inventario_export.json
-
-# Exportar y descargar como CSV
-curl -i -X GET "http://localhost:3000/api/items/export?format=csv" \
-  -c cookies.txt -b cookies.txt \
-  -o inventario_export.csv
-```
-
----
-
-## 🛡️ Principios de Seguridad y Calidad Aplicados
-
-1. **Inyección SQL Mitigada:** Todas las consultas SQL (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) emplean parámetros vinculados mediante marcadores de posición (`?`).
-2. **Programación Funcional:** Ausencia de efectos colaterales en la capa `validator.js`; los objetos retornados se protegen contra mutaciones accidentales mediante `Object.freeze` y el operador spread (`...`).
-3. **Manejo Unificado de Errores:** Middleware global que intercepta errores operativos y técnicos devolviendo un contrato JSON predecible y estandarizado con sellos de tiempo ISO 8601.
-4. **Auditoría Inmutable:** Registro de auditoría en memoria de sesión que garantiza un histórico confiable de operaciones por usuario sin alterar referencias en memoria previa.
-
+| Método | Ruta | Descripción |
+| :--- | :--- | :--- |
+| `GET` | `/health` o `/api/health` | **Health Check:** Estado `UP`/`DOWN`, `uptimeSeconds`, latencia SQL en `ms`, motor activo y cadena de conexión **enmascarada sin secretos**. |
+| `GET` | `/api/metrics` | **Métricas de Rendimiento:** Latencia promedio, **P50**, **P95**, **P99**, **Throughput (req/s)**, tasa de error 5xx y consumo de memoria `Heap`/`RSS`. |
+| `GET` | `/api/items?q=` | Lista el inventario con filtrado indexado (`idx_items_sku`, `idx_items_nombre`) y soporte de caché condicional `ETag` (`304 Not Modified`). |
+| `GET` | `/api/items/:id` | Obtiene un producto por su ID (`200 OK` o `404 Not Found`). |
+| `POST` | `/api/items` | Registra un nuevo producto (`201 Created`, `400 Bad Request` o `409 Conflict` en SKU duplicado). |
+| `PUT` | `/api/items/:id` | Actualiza un producto existente y emite evento WebSocket `inventario:cambio`. |
+| `DELETE` | `/api/items/:id` | Elimina un producto del inventario y registra auditoría inmutable en sesión. |
+| `GET` | `/api/items/session-audit` | Devuelve el historial inmutable de acciones realizadas en la sesión activa. |
+| `GET` | `/api/items/export?format=csv\|json` | Descarga el inventario completo como archivo adjunto `.csv` o `.json`. |

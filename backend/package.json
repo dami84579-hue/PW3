@@ -3,6 +3,9 @@
   "version": "1.1.0",
   "description": "API REST de Gestión de Inventario en Producción con Express, SQLite3/PostgreSQL, Health Check, Métricas y Socket.io",
   "main": "src/server.js",
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "start": "node src/server.js",
     "seed": "node src/config/seed.js",
